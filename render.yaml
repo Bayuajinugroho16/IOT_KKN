@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: jamur-janggel-backend
+    name: jamur-janggel-iot-backend
     runtime: node
     plan: free
     region: singapore
