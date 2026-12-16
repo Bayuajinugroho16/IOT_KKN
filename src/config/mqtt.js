@@ -12,15 +12,15 @@ function connectMqtt() {
 
   const protocol = Number(env.MQTT_PORT) === 8883 ? 'mqtts' : 'mqtt';
   const options = {
-    port: env.MQTT_PORT,
-    clientId: env.MQTT_CLIENT_ID,
-    username: env.MQTT_USERNAME || undefined,
-    password: env.MQTT_PASSWORD || undefined,
-    clean: false,
-    reconnectPeriod: 3000,
-    connectTimeout: 30000,
-    rejectUnauthorized: env.NODE_ENV === 'production'
-  };
+  port: env.MQTT_PORT,
+  clientId: env.MQTT_CLIENT_ID,
+  username: env.MQTT_USERNAME || undefined,
+  password: env.MQTT_PASSWORD || undefined,
+  clean: true,              // ← GANTI dari false — selalu sesi baru, selalu subscribe ulang
+  reconnectPeriod: 3000,
+  connectTimeout: 30000,
+  rejectUnauthorized: env.NODE_ENV === 'production'
+};
 
   if (!options.rejectUnauthorized) {
     logger.warn('MQTT TLS certificate validation is disabled outside production');
