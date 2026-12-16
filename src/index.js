@@ -196,6 +196,9 @@ app.use('/api', rateLimit({
 app.use('/api', apiRoutes);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.get('/health', (req, res) => res.json({
+  ok: true,
+  uptime: process.uptime(),
+  mqttConnected: mqttConfig.client ? mqttConfig.client.connected === true : false,
   success: true,
   message: 'OK',
   data: { status: 'healthy', influxConfigured: influx.configured, mqttConfigured: Boolean(env.MQTT_HOST) },

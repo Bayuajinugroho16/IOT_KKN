@@ -113,6 +113,7 @@ model SensorData {
   nodeId          Int
   soil_moisture   Int?
   temperature     Float?
+  air_temperature Float?
   humidity        Float?
   battery_voltage Float?
   battery_percent Int?

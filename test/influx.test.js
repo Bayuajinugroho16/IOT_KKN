@@ -24,6 +24,7 @@ describe('InfluxDB sensor writes', () => {
       nodeId: 1,
       userId: 2,
       temperature: 25.5,
+      airTemperature: 30.2,
       humidity: 80,
       soilMoisture: 60,
       batteryVoltage: 3.87,
@@ -41,7 +42,8 @@ describe('InfluxDB sensor writes', () => {
     });
 
     expect(serialized).toContain('temperature=25.5');
-    expect(serialized).not.toContain('humidity');
+    expect(serialized).toContain('air_temperature=30.2');
+    expect(serialized).toContain('humidity=80');
     expect(serialized).toContain('battery_voltage=3.87');
     expect(serialized).toContain('battery_percent=72');
     expect(serialized).toMatch(/ \d+$/);

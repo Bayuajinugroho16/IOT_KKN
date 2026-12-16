@@ -18,6 +18,35 @@ function publicUser(user) {
   return safeUser;
 }
 
+function nodeStatus(nodeId, latest) {
+  const state = mqttService.getLatest([nodeId])[0];
+  const lastSeen = state.lastSeen || latest?.createdAt?.toISOString?.() || latest?.createdAt || null;
+  const ageMs = lastSeen ? Date.now() - new Date(lastSeen).getTime() : Number.NaN;
+  return {
+    lastSeen,
+    isOnline: Number.isFinite(ageMs) && ageMs >= 0 && ageMs < env.NODE_OFFLINE_SECONDS * 1000
+  };
+}
+
+function sensorView(latest, nodeId) {
+  const state = mqttService.getLatest([nodeId])[0];
+  const status = nodeStatus(nodeId, latest);
+  const temperature = state.temperature ?? (latest?.temperature === 0 ? null : latest?.temperature ?? null);
+  return {
+    nodeId,
+    soilMoisture: state.soilMoisture ?? latest?.soil_moisture ?? null,
+    temperature,
+    airTemperature: state.airTemperature ?? latest?.air_temperature ?? null,
+    humidity: state.humidity ?? latest?.humidity ?? null,
+    batteryVoltage: state.batteryVoltage ?? latest?.battery_voltage ?? null,
+    batteryPercent: state.batteryPercent ?? latest?.battery_percent ?? null,
+    isCharging: state.isCharging ?? latest?.is_charging ?? false,
+    timestamp: state.timestamp || latest?.createdAt || null,
+    lastSeen: status.lastSeen,
+    isOnline: status.isOnline
+  };
+}
+
 async function ownedNode(userId, hardwareNodeId) {
   const node = await prisma.node.findUnique({ where: { userId_nodeId: { userId, nodeId: Number(hardwareNodeId) } } });
   if (!node) throw Object.assign(new Error('Node not found'), { status: 404 });
@@ -29,6 +58,7 @@ async function sharedNode(hardwareNodeId) {
   if (!Number.isInteger(nodeId) || nodeId < 1 || nodeId > MAX_NODE_ID) {
     throw Object.assign(new Error('Node not found'), { status: 404 });
   }
+
   const node = await prisma.node.findUnique({ where: { nodeId } });
   if (!node) {
     throw Object.assign(new Error('Node not found'), { status: 404 });
@@ -164,11 +194,15 @@ const controller = {
       where: { nodeId: { lte: MAX_NODE_ID } },
       orderBy: { nodeId: 'asc' }
     });
-    return apiResponse(res, nodes);
+    return apiResponse(res, nodes.map((node) => ({
+      ...node,
+      ...nodeStatus(node.nodeId)
+    })));
   },
 
   async getNode(req, res) {
-    return apiResponse(res, await sharedNode(req.params.nodeId));
+    const node = await sharedNode(req.params.nodeId);
+    return apiResponse(res, { ...node, ...nodeStatus(node.nodeId) });
   },
 
   async updateNode(req, res) {
@@ -201,15 +235,7 @@ const controller = {
       where: { nodeId: node.nodeId },
       orderBy: { createdAt: 'desc' }
     });
-    const data = {
-      nodeId: node.nodeId,
-      soilMoisture: latest?.soil_moisture ?? null,
-      temperature: latest?.temperature ?? null,
-      batteryVoltage: latest?.battery_voltage ?? null,
-      batteryPercent: latest?.battery_percent ?? null,
-      isCharging: latest?.is_charging ?? false, 
-      timestamp: latest?.createdAt ?? null
-    };
+    const data = sensorView(latest, node.nodeId);
     return apiResponse(res, data);
   },
 
@@ -223,15 +249,7 @@ const controller = {
         where: { nodeId },
         orderBy: { createdAt: 'desc' }
       });
-      return {
-        nodeId,
-        soilMoisture: latest?.soil_moisture ?? null,
-        temperature: latest?.temperature ?? null,
-        batteryVoltage: latest?.battery_voltage ?? null,
-        batteryPercent: latest?.battery_percent ?? null,
-        isCharging: latest?.is_charging ?? false,
-        timestamp: latest?.createdAt ?? null
-      };
+      return sensorView(latest, nodeId);
     }));
     return apiResponse(res, readings);
   },

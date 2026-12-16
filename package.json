@@ -14,6 +14,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
+    "simulate-node": "node scripts/simulate-node.js",
     "db:reset-accounts": "node scripts/reset-accounts.js",
     "test": "jest --runInBand"
   },

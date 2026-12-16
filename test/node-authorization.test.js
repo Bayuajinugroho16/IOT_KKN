@@ -42,7 +42,13 @@ jest.mock('../src/services/mqtt.service', () => ({
   getLatest: jest.fn((nodeIds) => nodeIds.map((nodeId) => ({
     nodeId,
     temperature: null,
+    airTemperature: null,
+    humidity: 81,
     soilMoisture: null,
+    batteryVoltage: null,
+    batteryPercent: null,
+    isCharging: null,
+    lastSeen: null,
     timestamp: null
   }))),
   publish: mockPublish,
@@ -132,14 +138,18 @@ describe('shared node access and supported IDs', () => {
       nodeId: 1,
       soilMoisture: 9,
       temperature: 24.5,
+      airTemperature: null,
+      humidity: 81,
       batteryVoltage: 3.87,
       batteryPercent: 72,
       isCharging: false,
-      timestamp: '2026-11-07T06:00:00.000Z'
+      timestamp: '2026-11-07T06:00:00.000Z',
+      lastSeen: '2026-11-07T06:00:00.000Z',
+      isOnline: false
     });
   });
 
-  test('does not expose legacy humidity measurements in current sensor responses', async () => {
+  test('exposes persisted humidity in current sensor responses', async () => {
     mockLatestSensor = {
       soil_moisture: 9,
       temperature: 24.5,
@@ -153,9 +163,9 @@ describe('shared node access and supported IDs', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({
       temperature: 24.5,
-      soilMoisture: 9
+      soilMoisture: 9,
+      humidity: 81
     });
-    expect(response.body.data).not.toHaveProperty('humidity');
   });
 
   test('rejects obsolete air-humidity target configuration', async () => {

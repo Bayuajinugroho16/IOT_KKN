@@ -24,6 +24,7 @@ describe('MQTT subscriptions', () => {
     expect(client.subscribe).toHaveBeenCalledWith(
       [
         'jamur/+/soil', 'jamur/+/suhu',
+        'jamur/+/air_temp', 'jamur/+/rh',
         'jamur/+/battery', 'jamur/+/battery_percent', 'jamur/+/charging', 'jamur/+/status',
         'jamur/notifikasi', 'jamur/debug/test'
       ],
@@ -38,7 +39,7 @@ describe('MQTT subscriptions', () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
     client.subscribe = jest.fn((topics, options, callback) => callback(
       Object.assign(new Error('Subscribe error: Unspecified error'), {
-        packet: { granted: topics.map((_, index) => index === 2 ? 0x80 : 1) }
+        packet: { granted: topics.map((_, index) => index === 4 ? 0x80 : 1) }
       }),
       topics.map((topic) => ({ topic }))
     ));
@@ -90,7 +91,7 @@ describe('MQTT subscriptions', () => {
     mqttService.startMqtt(client, null);
 
     client.emit('message', 'jamur/node1/charging', Buffer.from('1'));
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(mqttService.getLatest([1])[0]).toMatchObject({ isCharging: true });
     expect(sensorCreate).toHaveBeenCalledWith({
@@ -126,9 +127,10 @@ describe('MQTT subscriptions', () => {
       client.emit(`message`, `jamur/node1/${field}`, Buffer.from(value));
       await new Promise((resolve) => setImmediate(resolve));
     }
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(sensorCreate).toHaveBeenCalledTimes(4);
-    expect(sensorCreate).toHaveBeenLastCalledWith({
+    expect(sensorCreate).toHaveBeenCalledTimes(1);
+    expect(sensorCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         nodeId: 1,
         soil_moisture: 9,
@@ -138,27 +140,38 @@ describe('MQTT subscriptions', () => {
         createdAt: expect.any(Date)
       })
     });
-    expect(sensorCreate.mock.calls.at(-1)[0].data).not.toHaveProperty('humidity');
+    expect(sensorCreate.mock.calls[0][0].data.humidity).toBeNull();
     sensorCreate.mockRestore();
     nodeQuery.mockRestore();
   });
 
-  test('ignores legacy humidity topics from the removed air-humidity sensor', async () => {
+  test('handles humidity and air-temperature telemetry', async () => {
     const { prisma } = require('../src/config/database');
-    const nodeQuery = jest.spyOn(prisma.node, 'findUnique').mockResolvedValue(null);
+    const nodeQuery = jest.spyOn(prisma.node, 'findUnique').mockResolvedValue({
+      id: 2,
+      nodeId: 2,
+      userId: 2,
+      mode: 'auto',
+      isActive: true,
+      targetTemp: 25,
+      targetSoil: 70
+    });
+    jest.spyOn(prisma.sensorData, 'create').mockResolvedValue({});
     const client = new EventEmitter();
     client.subscribe = jest.fn();
     mqttService.startMqtt(client, null);
 
     client.emit('message', 'jamur/node2/rh', Buffer.from('80'));
-    await new Promise((resolve) => setImmediate(resolve));
+    client.emit('message', 'jamur/node2/air_temp', Buffer.from('30.2'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(nodeQuery).not.toHaveBeenCalled();
+    expect(nodeQuery).toHaveBeenCalled();
     expect(mqttService.getLatest([2])[0]).toMatchObject({
-      temperature: null,
-      timestamp: null
+      humidity: 80,
+      airTemperature: 30.2,
+      temperature: null
     });
-    expect(mqttService.getLatest([2])[0]).not.toHaveProperty('humidity');
+    prisma.sensorData.create.mockRestore();
     nodeQuery.mockRestore();
   });
 
@@ -184,6 +197,7 @@ describe('MQTT subscriptions', () => {
       client.emit('message', `jamur/node1/${field}`, Buffer.from(value));
       await new Promise((resolve) => setImmediate(resolve));
     }
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(client.publish).not.toHaveBeenCalled();
     expect(sensorCreate).toHaveBeenCalled();
@@ -213,6 +227,7 @@ describe('MQTT subscriptions', () => {
       client.emit('message', `jamur/node1/${field}`, Buffer.from(value));
       await new Promise((resolve) => setImmediate(resolve));
     }
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(client.publish).not.toHaveBeenCalled();
     sensorCreate.mockRestore();

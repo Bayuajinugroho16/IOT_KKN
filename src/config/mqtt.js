@@ -13,11 +13,11 @@ function connectMqtt() {
   const protocol = Number(env.MQTT_PORT) === 8883 ? 'mqtts' : 'mqtt';
   const options = {
     port: env.MQTT_PORT,
-    clientId: `${env.MQTT_CLIENT_ID}-${process.pid}`,
+    clientId: env.MQTT_CLIENT_ID,
     username: env.MQTT_USERNAME || undefined,
     password: env.MQTT_PASSWORD || undefined,
-    clean: true,
-    reconnectPeriod: 5000,
+    clean: false,
+    reconnectPeriod: 3000,
     connectTimeout: 30000,
     rejectUnauthorized: env.NODE_ENV === 'production'
   };

@@ -1,8 +1,6 @@
-# Jamur Janggel Monitor Backend — Matkul IoT
+# Jamur Janggel Monitor Backend
 
 REST API, PostgreSQL/Prisma persistence, InfluxDB sensor history, MQTT bridge, and authenticated Socket.IO events for the Flutter application.
-
-This repository is the Matkul IoT backend. Keep the KKN backend on its own deployment and use a separate PostgreSQL database for each project so accounts and sensor records remain isolated. The Matkul IoT Render configuration uses its own EMQX host; set its EMQX username and password in Render's private environment settings.
 
 ## Requirements
 
@@ -103,7 +101,7 @@ errors use `{ success, message, errors, timestamp }`.
 - Sensor and battery history support `from`, `to`, `aggregate=mean|max|min`, and `interval=5m|1h|1d`. If omitted, the range defaults to the previous 24 hours. Battery history is available at `GET /api/sensor/:nodeId/battery`.
 - `POST /api/control/pompa` accepts `{ "duration": 10 }` in seconds (1–3600) and publishes the duration once to `jamur/pompa/perintah`. `POST /api/control/pompa/stop` publishes `0` to stop the master pump.
 
-The backend, not the Flutter app, subscribes to the MQTT broker. It uses the compact filters `jamur/+/soil`, `/suhu`, `/battery`, `/battery_percent`, and `/status`, plus `jamur/notifikasi` and `jamur/debug/test`; sensor and status processing is limited to Node 1–2. Soil moisture and temperature (reported by the DS18B20) use plain numeric MQTT payloads; battery percentage must be in the range 0–100. Legacy air-humidity (`/rh`) messages are ignored because the nodes no longer use a DHT sensor. Status accepts `online`, `1`, `true`, or a JSON status value. Manual, scheduled, and automatic irrigation publish to the master topic `jamur/pompa/perintah`; mode remains `auto`/`manual` on `/mode` and JSON configuration on `/pengaturan`.
+The backend, not the Flutter app, subscribes to the MQTT broker. It uses compact filters for soil, DS18B20 temperature, DHT11 air temperature and humidity, battery, charging, and status; sensor processing is limited to Node 1–2. Sensor fields use plain numeric MQTT payloads. Status accepts `online`, `1`, `true`, or a JSON status value, but online status is calculated primarily from the last sensor message. Manual, scheduled, and automatic irrigation publish to the master topic `jamur/pompa/perintah`; mode remains `auto`/`manual` on `/mode` and JSON configuration on `/pengaturan`.
 
 Authenticated MQTT diagnostics are available at `GET /api/debug/mqtt/status`, `GET /api/debug/mqtt/messages` (last 10 received messages), and `POST /api/debug/mqtt/publish`. The publish endpoint sends a harmless payload to the separately subscribed `jamur/debug/test` topic, so it verifies broker publish/receive without injecting sensor readings into a node. Sensor messages are logged with their topic and payload; TLS certificate validation is disabled only outside production and remains enabled in production.
 
@@ -117,7 +115,7 @@ The repository includes a `render.yaml` Blueprint for a free Node.js web service
 
 1. Create a PostgreSQL database on Render (or use a reachable managed PostgreSQL database). Keep it in the Singapore region when possible. Copy its **internal** connection string into the web service's `DATABASE_URL` setting; do not use a local `localhost` URL.
 2. Push this repository to GitHub. In Render, choose **New > Blueprint**, connect the repository, and apply `render.yaml`. During setup, provide `DATABASE_URL` and `CORS_ORIGIN` (the exact frontend origin, such as `https://your-frontend.example.com`). Render generates `JWT_SECRET`.
-3. Use a PostgreSQL database dedicated to Matkul IoT for `DATABASE_URL`; do not reuse the KKN database. `render.yaml` sets `MQTT_HOST` to `p042ff17.ala.asia-southeast1.emqxsl.com` and `MQTT_PORT` to `8883`. In the web service's Environment settings, provide that EMQX instance's `MQTT_USERNAME` and `MQTT_PASSWORD`, plus `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG`, `INFLUX_BUCKET`, and SMTP variables if password-reset email is enabled. Keep credentials in Render, never in the repository or frontend.
+3. In the web service's Environment settings, add the integration variables you use: `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`; `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG`, `INFLUX_BUCKET`; and SMTP variables if password-reset email is enabled. Keep credentials in Render, never in the repository or frontend.
 4. The start command applies checked-in Prisma migrations with `npm run db:deploy` before starting the API. Check the first deploy's logs; `/health` is configured as the health check. Set `CORS_ORIGIN` to the frontend's actual origin before production use.
 5. If the database has no administrator, create the first one non-destructively from an interactive terminal:
 
@@ -132,3 +130,5 @@ The repository includes a `render.yaml` Blueprint for a free Node.js web service
 For production, also configure database backups, a durable avatar store, and monitoring. Keep a single scheduler worker; multiple replicas can trigger schedules more than once unless scheduling is moved to a dedicated worker or protected by distributed locking.
 
 Sensor writes use the InfluxDB bucket `INFLUX_BUCKET`, measurement `sensor_data`, tags `node_id` and `user_id`, and fields `temperature`, `soil_moisture`, `battery_voltage`, and `battery_percent`. The legacy `humidity` field remains nullable for historical data compatibility and is no longer populated by current nodes.
+
+For Neon, use the `-pooler` hostname when available and add `connect_timeout=10` to `DATABASE_URL` if the provider supports it. Set `NODE_OFFLINE_SECONDS=60` and `MQTT_CLIENT_ID=jamur-backend` in the Render environment for the online/offline threshold and persistent MQTT client identity.
