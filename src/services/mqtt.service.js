@@ -17,8 +17,8 @@ const subscribedTopics = [
   'jamur/+/battery_percent',
   'jamur/+/charging',
   'jamur/+/status',
-  'jamur/notifikasi',
-  'jamur/debug/test'
+  // 'jamur/notifikasi',
+  // 'jamur/debug/test'
 ];
 const messages = [];
 let io;
